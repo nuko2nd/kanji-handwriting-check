@@ -39,6 +39,7 @@ import kanji.handwriting.check.checker.Messages;
 import kanji.handwriting.check.checker.Verdict;
 import kanji.handwriting.check.grid.GridChecker;
 import kanji.handwriting.check.grid.KanjiGrid;
+import kanji.handwriting.check.model.ReferenceKanji;
 import kanji.handwriting.check.service.ReferenceRepository;
 
 /**
@@ -59,7 +60,8 @@ public final class GridCheckerWindow extends JFrame {
                       String progress, String done, String noKanji, String counts, String where, String couldNotCheck,
                       String notReadable, String overlayTitle, String[] strictness, String[] sortOrders,
                       String compare, String compareTitle, String compareHint, String tooLong, String noTextYet,
-                      String textTitle, String textHint, String charCount, String ok, String cancel) {
+                      String textTitle, String textHint, String charCount, String ok, String cancel,
+                      String play, String pause, String replay, String strokeOf) {
         static final Ui EN = new Ui("Kanji handwriting check", "No sheet chosen", "Choose sheet…",
                 "Enter text…", "Check", "Images (PNG, JPEG, BMP, GIF)",
                 "Choose the sheet image first.", "No sheet", "Type the text that was written on the sheet.", "No text",
@@ -71,7 +73,7 @@ public final class GridCheckerWindow extends JFrame {
                 "%d characters do not fit on the sheet.", "(no text yet)", "Text written on the sheet",
                 "<html>Type the text exactly as written: one character per cell, left to right, top to bottom.<br>"
                         + "A line break starts the next row (a new paragraph). Indent with a full-width space (　).</html>",
-                "%d characters", "OK", "Cancel");
+                "%d characters", "OK", "Cancel", "Play", "Pause", "Replay", "Stroke %d / %d");
         static final Ui JA = new Ui("漢字手書きチェック", "シート未選択", "シートを選択…",
                 "文を入力…", "判定", "画像（PNG・JPEG・BMP・GIF）",
                 "先にシートの画像を選択してください。", "シート未選択", "シートに書いた文を入力してください。", "文が未入力",
@@ -83,13 +85,14 @@ public final class GridCheckerWindow extends JFrame {
                 "%d 字がシートに入りきりません。", "（文が未入力）", "シートに書いた文",
                 "<html>書いたとおりに入力してください。一マスに一字、左から右、上から下の順です。<br>"
                         + "改行すると次の行から書き始めます（段落）。字下げには全角スペース（　）を使います。</html>",
-                "%d 字", "OK", "キャンセル");
+                "%d 字", "OK", "キャンセル", "再生", "一時停止", "最初から", "%d / %d 画目");
     }
 
     private static final int THUMBNAIL = 140;
     private static final Color PASS = new Color(0x2e7d32), UNSURE = new Color(0xb26a00), FAIL = new Color(0xc62828);
 
-    private final GridChecker checker = new GridChecker(new ReferenceRepository());
+    private final ReferenceRepository repository = new ReferenceRepository();
+    private final GridChecker checker = new GridChecker(repository);
     private final JLabel sheetLabel = new JLabel();
     private final JButton chooseButton = new JButton();
     private final JButton textButton = new JButton();
@@ -519,13 +522,47 @@ public final class GridCheckerWindow extends JFrame {
 
     private static final int COMPARE_TILE = 64;
 
+    /** Shows a result's overlay full size, beside an animation of the kanji's stroke order. */
     private void showOverlay(GridChecker.CellResult r) {
-        JLabel image = new JLabel(new ImageIcon(r.result().overlay()));
-        JScrollPane scroll = new JScrollPane(image);
-        scroll.setPreferredSize(new Dimension(Math.min(720, r.result().overlay().getWidth() + 24),
-                Math.min(820, r.result().overlay().getHeight() + 24)));
-        JOptionPane.showMessageDialog(this, scroll, String.format(ui.overlayTitle(), r.kanji(), r.position() + 1),
+        BufferedImage overlay = r.result().overlay();
+        JScrollPane scroll = new JScrollPane(new JLabel(new ImageIcon(overlay)));
+        scroll.getVerticalScrollBar().setUnitIncrement(24);
+        java.awt.Rectangle screen = getGraphicsConfiguration().getBounds();
+        scroll.setPreferredSize(new Dimension(Math.min(screen.width / 2, overlay.getWidth() + 24),
+                Math.min(screen.height - 260, overlay.getHeight() + 24)));
+        JPanel content = new JPanel(new BorderLayout(12, 0));
+        content.add(scroll, BorderLayout.CENTER);
+        // The standard form, even if the drawing matched a variant: some KanjiVG variants differ
+        // in stroke order.
+        repository.get(r.result().referenceKanji()).ifPresent(k -> content.add(strokeOrder(k), BorderLayout.EAST));
+        JOptionPane.showMessageDialog(this, content, String.format(ui.overlayTitle(), r.kanji(), r.position() + 1),
                 JOptionPane.PLAIN_MESSAGE);
+    }
+
+    /** The stroke-order animation with its counter and play/pause and replay buttons. */
+    private JPanel strokeOrder(ReferenceKanji kanji) {
+        Ui words = ui;
+        JLabel counter = new JLabel();
+        JButton pause = new JButton(words.pause());
+        JButton replay = new JButton(words.replay());
+        StrokeOrderPanel[] holder = new StrokeOrderPanel[1];
+        Runnable update = () -> {
+            counter.setText(String.format(words.strokeOf(), holder[0].currentStroke(), holder[0].strokeCount()));
+            pause.setText(holder[0].isPaused() ? words.play() : words.pause());
+        };
+        StrokeOrderPanel animation = new StrokeOrderPanel(kanji, update);
+        holder[0] = animation;
+        update.run();
+        pause.addActionListener(e -> animation.setPaused(!animation.isPaused()));
+        replay.addActionListener(e -> animation.replay());
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        controls.add(pause);
+        controls.add(replay);
+        controls.add(counter);
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.add(animation, BorderLayout.CENTER);
+        panel.add(controls, BorderLayout.SOUTH);
+        return panel;
     }
 
     /**
