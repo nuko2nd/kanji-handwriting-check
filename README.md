@@ -37,21 +37,13 @@ The checker compares shapes only: it does not check stroke order or direction, a
 
 ### Practice sheets
 
-To check a whole sheet, write one character per cell on the practice grid ([`kanji_grid.png`](kanji_grid.png)), left to right and top to bottom, then open the checker window:
+To check a whole sheet, write one character per cell on the practice grid ([`kanji_grid.png`](kanji_grid.png)), left to right and top to bottom, then open the checker window.
 
-```
-./gradlew gui
-```
+To get the checker window, download `Kanji-Handwriting-Check.zip` from the latest release on the [Releases page](https://github.com/nuko2nd/kanji-handwriting-check/releases), unzip it anywhere, and run `Kanji Handwriting Check.exe` in the unzipped folder. It is a Windows app and needs no Java installed. On first run Windows may warn that it protected your PC, because the app is not signed: choose "More info", then "Run anyway".
 
 Choose the sheet image, press "Enter text…" and type the text you wrote (for example `私は日本語を勉強します。`), then press Check. The text box takes several lines: a line break starts the next row of the grid, as a new paragraph does on 原稿用紙 (a paragraph that ends exactly at the end of a row adds no empty row; a blank line leaves one), and an indent is a full-width space (　). Every character takes one cell, but only the kanji are checked: kana, punctuation, 々, 〆 and 〇 are skipped. A progress bar shows each kanji as it is checked. Afterwards the window shows how many kanji passed, are unsure or failed, and their average score, weighted so that kanji that did not pass count for more (a pass once, an unsure twice, a fail three times). The results are then listed failures first, then those to check manually (unsure), then passes, lowest score first within each, each with its overlay; the sort box can list them in the order of the text instead. Click a result to see the overlay full size, beside an animation of the kanji being written in the correct stroke order. "Export without grid…" saves the handwriting as a PNG with the grid lines removed, each character where it was written; its "Even out size and tilt" option straightens every kanji and scales it to the same size, using the alignment found by checking (the sheet is checked first if needed). "Compare text…" opens a window showing each typed character under the cell it belongs to, laid out as on the sheet, so that a typing mistake in the text is easy to spot before checking. Kana are not checked for now. The strictness box chooses strict, medium or relaxed grading (see the options above). The language box switches the whole window, including the feedback, between English and Japanese; on a Japanese system it starts in Japanese.
 
-To give the checker window to someone without Java, package it as a standalone app:
-
-```
-./gradlew packageGui
-```
-
-This builds `app/build/package/Kanji Handwriting Check/`, with `Kanji Handwriting Check.exe` and its own Java runtime, and a zip of that folder, `app/build/distributions/Kanji-Handwriting-Check.zip`, to share. Unzip it anywhere and run the .exe. Packaging uses the JDK 21 that Gradle sets up for the build, and makes an app for the system it runs on (a Windows app on Windows).
+To run the window from the source code instead, use `./gradlew gui`. `./gradlew packageGui` builds the app attached to releases: `app/build/package/Kanji Handwriting Check/`, with the .exe and its own Java runtime, and the zip `app/build/distributions/Kanji-Handwriting-Check.zip`. It makes an app for the system it is run on (a Windows app on Windows).
 
 ## Credits
 
@@ -116,21 +108,13 @@ This program's source code is licensed under the [MIT License](LICENSE). The Kan
 
 ### 練習用シート
 
-シート全体を判定するには、練習用の原稿用紙（[`kanji_grid.png`](kanji_grid.png)）のマスに左から右、上から下の順で一字ずつ書き、判定ウィンドウを開く：
+シート全体を判定するには、練習用の原稿用紙（[`kanji_grid.png`](kanji_grid.png)）のマスに左から右、上から下の順で一字ずつ書き、判定ウィンドウを開く。
 
-```
-./gradlew gui
-```
+判定ウィンドウは、[Releases ページ](https://github.com/nuko2nd/kanji-handwriting-check/releases)の最新リリースから `Kanji-Handwriting-Check.zip` をダウンロードし、好きな場所に展開して、展開したフォルダー内の `Kanji Handwriting Check.exe` を実行すると開く。Windows 用のアプリで、Java のインストールは不要。アプリに署名がないため、初回の実行時に「Windows によって PC が保護されました」と表示されることがある。その場合は「詳細情報」を押し、「実行」を選ぶ。
 
 シートの画像を選び、「文を入力…」を押して書いた文（例：`私は日本語を勉強します。`）を入力し、「判定」を押す。入力欄は複数行に対応しており、改行すると原稿用紙の段落と同じく次の行から書き始める（行末ちょうどで終わった段落の後に空行は入らない。空行を入れるとその行は空ける）。字下げには全角スペース（　）を使う。すべての文字が一マスずつ使われるが、判定するのは漢字のみで、仮名・句読点・々・〆・〇は飛ばされる。判定中は進捗バーが漢字ごとに進む。判定後は合格・要確認・不合格の数と、合格しなかった漢字ほど重く数えた平均点（合格は1回、要確認は2回、不合格は3回分）が表示される。結果は不合格・要確認・合格の順に（それぞれの中では得点の低い順に）、重ね合わせ画像とともに表示される（並べ替えの選択欄で、文の順に並べることもできる）。結果をクリックすると重ね合わせ画像が原寸で表示され、その横で正しい筆順のアニメーションが再生される。「マス目なしで書き出す…」を押すと、マス目の線を除いた手書きを、各文字を書いた位置のまま PNG 画像として保存できる（「大きさと傾きを揃える」を選ぶと、判定で得た位置合わせを使って各漢字をまっすぐ同じ大きさに揃える。必要なら先に判定する）。「文と見比べる…」を押すと、入力した各文字がシートの各マスの下に並んだウィンドウが開き、入力の打ち間違いを判定前に確認できる。仮名は今のところ判定しない。厳しさの選択欄で判定の厳しさ（上記のオプションを参照）を選べる。言語の選択欄で、ウィンドウ全体（判定結果の説明を含む）を英語と日本語で切り替えられる。日本語環境では最初から日本語で表示される。
 
-Java をインストールしていない人にも判定ウィンドウを使ってもらうには、単体のアプリとしてパッケージ化する：
-
-```
-./gradlew packageGui
-```
-
-`app/build/package/Kanji Handwriting Check/`（`Kanji Handwriting Check.exe` と専用の Java ランタイムを含む）と、配布用にそのフォルダーを圧縮した `app/build/distributions/Kanji-Handwriting-Check.zip` が作られる。zip を好きな場所に展開して .exe を実行する。パッケージ化にはビルド用に Gradle が用意する JDK 21 を使い、実行したシステム向けのアプリ（Windows なら Windows アプリ）が作られる。
+ソースコードから判定ウィンドウを開くには `./gradlew gui` を実行する。`./gradlew packageGui` を実行すると、リリースに添付するアプリ（.exe と専用の Java ランタイムを含む `app/build/package/Kanji Handwriting Check/`）と、その zip（`app/build/distributions/Kanji-Handwriting-Check.zip`）が作られる。実行したシステム向けのアプリ（Windows なら Windows アプリ）が作られる。
 
 ## クレジット
 
