@@ -57,3 +57,47 @@ tasks.register<JavaExec>("gui") {
     mainClass = "kanji.handwriting.check.gui.GridCheckerWindow"
     workingDir = rootDir
 }
+
+// Packages the checker window as a standalone app with its own Java runtime: ./gradlew packageGui
+// The app lands in app/build/package/Kanji Handwriting Check (run the .exe inside), and a zip of
+// it in app/build/distributions. Users need no Java installed.
+val appName = "Kanji Handwriting Check"
+val packageDir = layout.buildDirectory.dir("package")
+val packageGui = tasks.register<Exec>("packageGui") {
+    group = "distribution"
+    description = "Packages the practice-sheet checker window as a standalone app."
+    dependsOn(tasks.named("installDist"))
+    val libs = layout.buildDirectory.dir("install/app/lib").get().asFile
+    val dest = packageDir.get().asFile
+    val mainJar = tasks.jar.flatMap { it.archiveFileName }
+    val exe = if (System.getProperty("os.name").startsWith("Windows")) "jpackage.exe" else "jpackage"
+    val jpackage = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+        .map { it.metadata.installationPath.file("bin/$exe").asFile.absolutePath }
+    val name = appName
+    inputs.dir(libs)
+    outputs.dir(dest)
+    doFirst {
+        // jpackage refuses to overwrite an existing app, and marks its launcher read-only.
+        dest.walkBottomUp().forEach { it.setWritable(true); it.delete() }
+        commandLine(
+            jpackage.get(),
+            "--type", "app-image",
+            "--name", name,
+            "--app-version", "1.0.0",
+            "--input", libs.absolutePath,
+            "--main-jar", mainJar.get(),
+            "--main-class", "kanji.handwriting.check.gui.GridCheckerWindow",
+            "--dest", dest.absolutePath,
+        )
+    }
+}
+
+tasks.register<Zip>("zipGui") {
+    group = "distribution"
+    description = "Zips the packaged checker app for sharing."
+    dependsOn(packageGui)
+    from(packageDir)
+    archiveFileName = appName.replace(' ', '-') + ".zip"
+    destinationDirectory = layout.buildDirectory.dir("distributions")
+}
+packageGui.configure { finalizedBy("zipGui") }

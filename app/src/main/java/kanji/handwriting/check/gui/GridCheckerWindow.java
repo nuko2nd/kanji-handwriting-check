@@ -61,11 +61,13 @@ public final class GridCheckerWindow extends JFrame {
                       String notReadable, String overlayTitle, String[] strictness, String[] sortOrders,
                       String compare, String compareTitle, String compareHint, String tooLong, String noTextYet,
                       String textTitle, String textHint, String charCount, String ok, String cancel,
-                      String play, String pause, String replay, String strokeOf) {
+                      String play, String pause, String replay, String strokeOf,
+                      String export, String exportTitle, String pngFilter, String couldNotExport,
+                      String evenOut, String averageHint) {
         static final Ui EN = new Ui("Kanji handwriting check", "No sheet chosen", "Choose sheet…",
                 "Enter text…", "Check", "Images (PNG, JPEG, BMP, GIF)",
                 "Choose the sheet image first.", "No sheet", "Type the text that was written on the sheet.", "No text",
-                "Reading sheet…", "%d / %d kanji", "Done", "No kanji in the text", "%d pass, %d unsure, %d fail",
+                "Reading sheet…", "%d / %d kanji", "Done", "No kanji in the text", "%d pass, %d unsure, %d fail — average %.2f",
                 "Character %d — row %d, column %d", "Could not check the sheet", "Not a readable image: %s",
                 "%s — character %d", new String[] {"Strict", "Medium", "Relaxed"},
                 new String[] {"Fail, unsure, pass", "Text order"}, "Compare text…", "Text and sheet",
@@ -73,11 +75,15 @@ public final class GridCheckerWindow extends JFrame {
                 "%d characters do not fit on the sheet.", "(no text yet)", "Text written on the sheet",
                 "<html>Type the text exactly as written: one character per cell, left to right, top to bottom.<br>"
                         + "A line break starts the next row (a new paragraph). Indent with a full-width space (　).</html>",
-                "%d characters", "OK", "Cancel", "Play", "Pause", "Replay", "Stroke %d / %d");
+                "%d characters", "OK", "Cancel", "Play", "Pause", "Replay", "Stroke %d / %d",
+                "Export without grid…", "Save the handwriting without the grid", "PNG images",
+                "Could not export the image",
+                "<html>Even out size and tilt<br>(checks the sheet first if needed)</html>",
+                "Average score, weighted: a pass counts once, an unsure twice, a fail three times");
         static final Ui JA = new Ui("漢字手書きチェック", "シート未選択", "シートを選択…",
                 "文を入力…", "判定", "画像（PNG・JPEG・BMP・GIF）",
                 "先にシートの画像を選択してください。", "シート未選択", "シートに書いた文を入力してください。", "文が未入力",
-                "シートを読み込み中…", "%d / %d 字", "完了", "文に漢字がありません", "合格 %d・要確認 %d・不合格 %d",
+                "シートを読み込み中…", "%d / %d 字", "完了", "文に漢字がありません", "合格 %d・要確認 %d・不合格 %d — 平均 %.2f",
                 "%d 文字目（%d 行 %d 列）", "シートを判定できませんでした", "画像を読み込めません：%s",
                 "%s（%d 文字目）", new String[] {"厳しい", "普通", "甘い"},
                 new String[] {"不合格・要確認・合格の順", "文の順"}, "文と見比べる…", "入力した文とシート",
@@ -85,7 +91,10 @@ public final class GridCheckerWindow extends JFrame {
                 "%d 字がシートに入りきりません。", "（文が未入力）", "シートに書いた文",
                 "<html>書いたとおりに入力してください。一マスに一字、左から右、上から下の順です。<br>"
                         + "改行すると次の行から書き始めます（段落）。字下げには全角スペース（　）を使います。</html>",
-                "%d 字", "OK", "キャンセル", "再生", "一時停止", "最初から", "%d / %d 画目");
+                "%d 字", "OK", "キャンセル", "再生", "一時停止", "最初から", "%d / %d 画目",
+                "マス目なしで書き出す…", "マス目を除いた手書きを保存", "PNG 画像", "画像を書き出せませんでした",
+                "<html>大きさと傾きを揃える<br>（必要なら先に判定します）</html>",
+                "重み付きの平均点：合格は1回、要確認は2回、不合格は3回分として数えます");
     }
 
     private static final int THUMBNAIL = 140;
@@ -102,6 +111,7 @@ public final class GridCheckerWindow extends JFrame {
     private final JButton checkButton = new JButton();
     private final JComboBox<String> sortOrder = new JComboBox<>(Ui.EN.sortOrders());
     private final JButton compareButton = new JButton();
+    private final JButton exportButton = new JButton();
     private final JProgressBar progress = new JProgressBar();
     private final JLabel status = new JLabel(" ");
     private final JPanel results = new JPanel();
@@ -111,6 +121,10 @@ public final class GridCheckerWindow extends JFrame {
     private Ui ui = Ui.EN;
     private List<GridChecker.CellResult> shown = List.of();
     private Messages shownMessages = Messages.of(CheckerConfig.Language.EN);
+    /** The sheet and text the shown results were checked with. */
+    private File shownSheet;
+    private String shownText;
+    private final javax.swing.JCheckBox evenOut = new javax.swing.JCheckBox();
 
     private GridCheckerWindow() {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
@@ -131,6 +145,7 @@ public final class GridCheckerWindow extends JFrame {
             }
         });
         compareButton.addActionListener(e -> compareText());
+        exportButton.addActionListener(e -> exportWithoutGrid());
 
         JPanel inputs = new JPanel();
         inputs.setLayout(new BoxLayout(inputs, BoxLayout.Y_AXIS));
@@ -138,6 +153,7 @@ public final class GridCheckerWindow extends JFrame {
         row1.add(chooseButton);
         row1.add(sheetLabel);
         row1.add(compareButton);
+        row1.add(exportButton);
         row1.add(sortOrder);
         JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT));
         JPanel row2b = new JPanel(new FlowLayout(FlowLayout.LEFT));
@@ -184,6 +200,8 @@ public final class GridCheckerWindow extends JFrame {
         updateTextPreview();
         checkButton.setText(ui.check());
         compareButton.setText(ui.compare());
+        exportButton.setText(ui.export());
+        evenOut.setText(ui.evenOut());
         int order = sortOrder.getSelectedIndex();
         sortOrder.setModel(new javax.swing.DefaultComboBoxModel<>(ui.sortOrders()));
         sortOrder.setSelectedIndex(Math.max(0, order));
@@ -206,6 +224,11 @@ public final class GridCheckerWindow extends JFrame {
     }
 
     private void runCheck() {
+        runCheck(null);
+    }
+
+    /** Checks the sheet; then, if it worked, passes the results to {@code then} (if not null). */
+    private void runCheck(java.util.function.Consumer<List<GridChecker.CellResult>> then) {
         if (sheet == null) {
             JOptionPane.showMessageDialog(this, ui.chooseFirst(), ui.noSheetTitle(), JOptionPane.WARNING_MESSAGE);
             return;
@@ -252,7 +275,13 @@ public final class GridCheckerWindow extends JFrame {
                 checkButton.setEnabled(true);
                 setCursor(Cursor.getDefaultCursor());
                 try {
-                    show(get(), Messages.of(config.language()));
+                    List<GridChecker.CellResult> checked = get();
+                    show(checked, Messages.of(config.language()));
+                    shownSheet = file;
+                    shownText = text;
+                    if (then != null) {
+                        then.accept(checked);
+                    }
                 } catch (ExecutionException e) {
                     progress.setString("");
                     Throwable cause = e.getCause() != null ? e.getCause() : e;
@@ -287,7 +316,9 @@ public final class GridCheckerWindow extends JFrame {
         progress.setValue(progress.getMaximum());
         progress.setString(ui.done());
         status.setText(sorted.isEmpty() ? ui.noKanji()
-                : String.format(ui.counts(), pass, unsure, sorted.size() - pass - unsure));
+                : String.format(ui.counts(), pass, unsure, sorted.size() - pass - unsure,
+                        GridChecker.weightedAverage(sorted)));
+        status.setToolTipText(ui.averageHint());
         for (GridChecker.CellResult r : sorted) {
             results.add(row(r, m));
         }
@@ -521,6 +552,53 @@ public final class GridCheckerWindow extends JFrame {
     }
 
     private static final int COMPARE_TILE = 64;
+
+    /**
+     * Saves the handwriting on the sheet without its grid lines, laid out as the text places it
+     * (see {@link GridChecker#withoutGrid}).
+     */
+    private void exportWithoutGrid() {
+        if (sheet == null) {
+            JOptionPane.showMessageDialog(this, ui.chooseFirst(), ui.noSheetTitle(), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (GridChecker.writtenCharacters(text) == 0) {
+            JOptionPane.showMessageDialog(this, ui.typeText(), ui.noTextTitle(), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        String name = sheet.getName().replaceFirst("\\.[^.]+$", "") + "-no-grid.png";
+        JFileChooser chooser = new JFileChooser(sheet.getParentFile());
+        chooser.setDialogTitle(ui.exportTitle());
+        chooser.setFileFilter(new FileNameExtensionFilter(ui.pngFilter(), "png"));
+        chooser.setSelectedFile(new File(sheet.getParentFile(), name));
+        chooser.setAccessory(evenOut);
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        File chosen = chooser.getSelectedFile();
+        File target = chosen.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".png") ? chosen
+                : new File(chosen.getParentFile(), chosen.getName() + ".png");
+        if (!evenOut.isSelected()) {
+            writeWithoutGrid(target, List.of());
+        } else if (sheet.equals(shownSheet) && text.equals(shownText) && !shown.isEmpty()) {
+            writeWithoutGrid(target, shown);
+        } else {
+            // Evening out uses each kanji's fit from a check of this sheet and text.
+            runCheck(checked -> writeWithoutGrid(target, checked));
+        }
+    }
+
+    private void writeWithoutGrid(File target, List<GridChecker.CellResult> checked) {
+        try {
+            BufferedImage img = ImageIO.read(sheet);
+            if (img == null) {
+                throw new IllegalArgumentException(String.format(ui.notReadable(), sheet.getName()));
+            }
+            ImageIO.write(GridChecker.withoutGrid(img, text, checked), "png", target);
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), ui.couldNotExport(), JOptionPane.ERROR_MESSAGE);
+        }
+    }
 
     /** Shows a result's overlay full size, beside an animation of the kanji's stroke order. */
     private void showOverlay(GridChecker.CellResult r) {

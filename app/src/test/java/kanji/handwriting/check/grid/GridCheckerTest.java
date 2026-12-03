@@ -261,4 +261,76 @@ class GridCheckerTest {
         assertThrows(IllegalArgumentException.class, () -> GridChecker.layout(text, grid3()));
         assertEquals(3, GridChecker.layout(text, grid3(), true).size());
     }
+
+    @Test
+    void withoutGridKeepsTheWritingAndDropsTheLines() {
+        BufferedImage sheet = blankSheet();
+        write(sheet, 0, "十");
+        write(sheet, 1, "木");
+        BufferedImage out = GridChecker.withoutGrid(sheet, "十木");
+        int dark = 0;
+        int longestDarkRun = 0;
+        for (int y = 0; y < out.getHeight(); y++) {
+            int run = 0;
+            for (int x = 0; x < out.getWidth(); x++) {
+                boolean isDark = new Color(out.getRGB(x, y)).getRed() < 128;
+                dark += isDark ? 1 : 0;
+                run = isDark ? run + 1 : 0;
+                longestDarkRun = Math.max(longestDarkRun, run);
+            }
+        }
+        assertTrue(dark > 200, "the handwriting is kept");
+        // A grid line would cross both cells; the strokes stay inside one.
+        assertTrue(longestDarkRun < CELL, "no grid line: longest dark run " + longestDarkRun);
+        assertTrue(out.getWidth() < sheet.getWidth() && out.getHeight() < sheet.getHeight(), "cropped to the writing");
+    }
+
+    @Test
+    void evenedOutExportStraightensATiltedKanji() {
+        BufferedImage sheet = blankSheet();
+        write(sheet, 0, "十");
+        java.awt.Rectangle b = KanjiGrid.cells(sheet).get(0).bounds();
+        // Tilt the written 十 by 12°.
+        BufferedImage cell = sheet.getSubimage(b.x, b.y, b.width, b.height);
+        BufferedImage copy = new BufferedImage(b.width, b.height, BufferedImage.TYPE_INT_RGB);
+        copy.createGraphics().drawImage(cell, 0, 0, null);
+        Graphics2D g = sheet.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(b.x, b.y, b.width, b.height);
+        g.rotate(Math.toRadians(12), b.getCenterX(), b.getCenterY());
+        g.drawImage(copy, b.x, b.y, null);
+        g.dispose();
+
+        var checked = CHECKER.check(sheet, "十", CONFIG);
+        BufferedImage plain = GridChecker.withoutGrid(sheet, "十"), even = GridChecker.withoutGrid(sheet, "十", checked);
+        assertTrue(longestRowRun(even) > longestRowRun(plain) + 10,
+                "straightened: " + longestRowRun(plain) + " -> " + longestRowRun(even));
+    }
+
+    /** The longest horizontal run of dark pixels: a level line gives a long one. */
+    private static int longestRowRun(BufferedImage img) {
+        int best = 0;
+        for (int y = 0; y < img.getHeight(); y++) {
+            int run = 0;
+            for (int x = 0; x < img.getWidth(); x++) {
+                run = new Color(img.getRGB(x, y)).getRed() < 128 ? run + 1 : 0;
+                best = Math.max(best, run);
+            }
+        }
+        return best;
+    }
+
+    @Test
+    void weightedAverageCountsNonPassingKanjiMore() {
+        java.util.function.BiFunction<kanji.handwriting.check.checker.Verdict, Double, GridChecker.CellResult> result =
+                (v, score) -> new GridChecker.CellResult(0, "一", null, new kanji.handwriting.check.checker.CheckResult(
+                        "一", "一", null, v, score, List.of(), List.of(), 0, null, List.of(), null));
+        var pass = result.apply(Verdict.PASS, 0.9);
+        var unsure = result.apply(Verdict.UNSURE, 0.6);
+        var fail = result.apply(Verdict.FAIL, 0.3);
+        // (0.9 + 2 × 0.6 + 3 × 0.3) / 6 = 0.5, below the plain mean of 0.6.
+        assertEquals(0.5, GridChecker.weightedAverage(List.of(pass, unsure, fail)), 1e-9);
+        assertEquals(0.9, GridChecker.weightedAverage(List.of(pass, pass)), 1e-9);
+        assertEquals(0, GridChecker.weightedAverage(List.of()), 1e-9);
+    }
 }
